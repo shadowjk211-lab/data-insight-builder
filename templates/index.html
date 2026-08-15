@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Data Insight Builder</title>
+    <!-- Modern Typography (Inter & Outfit) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js & Marked.js CDNs -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+    <!-- Header Navigation -->
+    <header class="app-header">
+        <div class="header-container">
+            <div class="brand">
+                <span class="brand-badge">PRO</span>
+                <h1 class="brand-title">AI Data Insight Builder</h1>
+            </div>
+            <div class="header-status">
+                <div id="health-badge" class="status-pill status-checking">
+                    <span class="status-dot"></span>
+                    <span id="health-text">서버 연결 점검 중...</span>
+                </div>
+                <div class="memory-notice-badge">
+                    <span class="icon">💾</span>
+                    <span>1개 데이터셋 메모리 단일 보관</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="main-layout">
+
+        <!-- Step 1: File Upload Section -->
+        <section id="section-upload" class="card-section">
+            <div class="section-header">
+                <span class="step-num">Step 1</span>
+                <h2>CSV 데이터 파일 업로드</h2>
+                <p class="section-desc">공무원, 세계은행 등 공식기관에서 내려받은 CSV 파일(.csv)을 드래그하여 놓으세요.</p>
+            </div>
+            
+            <div id="drop-zone" class="upload-dropzone">
+                <input type="file" id="csv-file-input" accept=".csv" class="hidden-file-input">
+                <div class="dropzone-content">
+                    <div class="upload-icon">📁</div>
+                    <p class="upload-prompt">클릭하여 CSV 파일을 선택하거나 여기로 드래그하세요</p>
+                    <p class="upload-sub">지원 형식: <code>.csv</code> (자동 인코딩 감지: UTF-8-BOM, UTF-8, CP949, EUC-KR)</p>
+                </div>
+            </div>
+
+            <div id="file-info-bar" class="file-info-bar hidden">
+                <div class="file-details">
+                    <span class="file-name-tag" id="selected-file-name">파일명.csv</span>
+                    <span class="file-size-tag" id="selected-file-size">0 KB</span>
+                </div>
+                <button id="btn-inspect" class="btn btn-primary">
+                    <span class="btn-text">🔍 데이터 자동 진단하기</span>
+                    <span class="spinner hidden" id="spinner-inspect"></span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Step 2: Diagnosis Result Section -->
+        <section id="section-diagnosis" class="card-section hidden">
+            <div class="section-header">
+                <span class="step-num">Step 2</span>
+                <h2>데이터 자동 진단 리포트</h2>
+                <p class="section-desc">Python 표준 라이브러리 및 Pandas가 파일 인코딩, 메타데이터 행, 데이터 품질을 탐지했습니다.</p>
+            </div>
+
+            <!-- Summary KPI Grid -->
+            <div class="kpi-grid">
+                <div class="kpi-card">
+                    <span class="kpi-label">성공한 인코딩</span>
+                    <span class="kpi-value" id="kpi-encoding">-</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">건너뛴 헤더 줄 수</span>
+                    <span class="kpi-value" id="kpi-skipped-lines">-</span>
+                </div>
+                <div class="kpi-card">
+                    <span class="kpi-label">전체 규모</span>
+                    <span class="kpi-value" id="kpi-shape">-</span>
+                </div>
+                <div class="kpi-card highlight">
+                    <span class="kpi-label">권장 기준연도</span>
+                    <span class="kpi-value" id="kpi-rec-year">-</span>
+                </div>
+            </div>
+
+            <!-- Warnings Box -->
+            <div id="warnings-box" class="warnings-box hidden">
+                <div class="warnings-title">⚠️ 데이터 주의사항 및 경고 목록</div>
+                <ul id="warnings-list" class="warnings-list"></ul>
+            </div>
+
+            <!-- Preview Data Table -->
+            <div class="preview-table-wrapper">
+                <div class="table-title-bar">
+                    <h3>📋 데이터 상위 10행 미리보기</h3>
+                    <span class="notice-tag">서버 메모리 단일 보관 중</span>
+                </div>
+                <div class="table-scroll-container">
+                    <table id="preview-table" class="data-table">
+                        <thead id="preview-thead"></thead>
+                        <tbody id="preview-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 2.5: User Custom Requirement Section -->
+        <section id="section-requirement" class="card-section hidden">
+            <div class="section-header">
+                <span class="step-num">Step 2.5</span>
+                <h2>분석 방식 및 사용자 맞춤 요구사항 선택</h2>
+                <p class="section-desc">AI의 기본 데이터 전체 자동 제안을 받으시거나, 나만의 특별 요구사항을 직접 입력해 보세요.</p>
+            </div>
+
+            <!-- Radio Options Selector -->
+            <div class="requirement-mode-selector">
+                <label class="radio-label">
+                    <input type="radio" name="req-mode" value="auto" checked>
+                    <span>📊 데이터 전체 자동 제안받기 (요구사항 입력 없이 즉시 추천 · 권장)</span>
+                </label>
+                <label class="radio-label">
+                    <input type="radio" name="req-mode" value="custom">
+                    <span>✏️ 나만의 맞춤 분석 요구사항 직접 입력하기</span>
+                </label>
+            </div>
+
+            <!-- Custom Requirement Textarea Box (Hidden by default when auto is checked) -->
+            <div id="custom-req-box" class="requirement-box hidden" style="margin-top: 1rem;">
+                <p class="notice-sub" style="font-size: 0.85rem; color: var(--secondary); margin-bottom: 0.5rem;">
+                    💡 <strong>작성 팁:</strong> 관심 국가(예: 한국, 미국, 일본), 특정 연도(예: 2010~2024년), 분석 질문을 적어주시면 AI가 핀포인트로 제안합니다.
+                </p>
+                <textarea id="user-requirement-input" class="form-textarea" rows="3" placeholder="예: 한국과 주변 경쟁국(미국, 일본, 독일)의 보급률 추이를 비교하고, 2010년 이후 급상승한 국가들의 특징을 알고 싶어."></textarea>
+            </div>
+
+            <div class="action-bar center" style="margin-top: 1.5rem;">
+                <button id="btn-suggest" class="btn btn-accent">
+                    <span class="btn-text" id="btn-suggest-text">🤖 데이터 전체 자동 AI 제안받기</span>
+                    <span class="spinner hidden" id="spinner-suggest"></span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Step 3: AI Tool Suggestions Section -->
+        <section id="section-suggestions" class="card-section hidden">
+            <div class="section-header flex-header">
+                <div>
+                    <span class="step-num">Step 3</span>
+                    <h2>Gemini AI 추천 분석 카탈로그 (전체 12개 도구 지원)</h2>
+                    <p class="section-desc">AI가 추천한 카드에서 선택하거나, 12개 분석 도구 중 직접 골라 실행해 보세요.</p>
+                </div>
+                <button id="btn-re-suggest" class="btn btn-secondary btn-sm">
+                    <span class="btn-text">🔄 AI 분석 제안 다시 요청하기</span>
+                    <span class="spinner hidden" id="spinner-re-suggest"></span>
+                </button>
+            </div>
+
+            <!-- Manual Control Card -->
+            <div class="manual-control-card">
+                <div class="manual-control-header">
+                    <span class="icon">⚙️</span>
+                    <h3>원하는 도구 & 연도 직접 선택하여 실행하기 (전체 12개 분석 도구)</h3>
+                </div>
+                <div class="manual-control-body">
+                    <div class="control-group">
+                        <label for="select-tool">분석 도구 선택 (전체 12개):</label>
+                        <select id="select-tool" class="form-select">
+                            <option value="top_bottom_n">📊 상위/하위 N개 국가 비교 (top_bottom_n)</option>
+                            <option value="trend_line">📈 연도별 시계열 변화 추이 (trend_line)</option>
+                            <option value="compare_one_vs_all">🎯 특정 대상 vs 전체 평균/중앙값 비교 (compare_one_vs_all)</option>
+                            <option value="distribution">📶 수치 구간별 히스토그램 분포 (distribution)</option>
+                            <option value="change_rate">🚀 두 시점 사이 변화량/증가율 (change_rate)</option>
+                            <option value="group_summary">🏷️ 그룹/카테고리별 수치 요약 (group_summary)</option>
+                            <option value="correlation_scatter">🌌 두 연도/변수 상관관계 산점도 (correlation_scatter)</option>
+                            <option value="describe_numeric">🔢 수치 데이터 기술 통계 요약 (describe_numeric)</option>
+                            <option value="year_coverage">📅 연도별 데이터 수집률/입력률 검사 (year_coverage)</option>
+                            <option value="detect_aggregates">🔍 대륙/소득그룹 집계 행 탐지 (detect_aggregates)</option>
+                            <option value="reshape_wide_to_long">🔄 Wide-to-Long 정돈된 데이터 Unpivot 변환 (reshape_wide_to_long)</option>
+                            <option value="quality_report">📋 결측치 및 데이터 품질 종합 진단 (quality_report)</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label for="select-year">기준 연도(Y축/종료):</label>
+                        <select id="select-year" class="form-select">
+                            <!-- JS dynamically populates year options -->
+                        </select>
+                    </div>
+                    <div class="control-group" id="group-year-secondary">
+                        <label for="select-year-secondary" id="label-year-secondary">비교 연도(X축/시작):</label>
+                        <select id="select-year-secondary" class="form-select">
+                            <!-- JS dynamically populates year options -->
+                        </select>
+                    </div>
+                    <button id="btn-manual-run" class="btn btn-primary">
+                        ▶ 직접 선택한 옵션으로 실행
+                    </button>
+                </div>
+            </div>
+
+            <div id="suggestions-grid" class="suggestions-grid" style="margin-top: 1.5rem;"></div>
+        </section>
+
+        <!-- Step 4: Pandas Calculation & Chart Section -->
+        <section id="section-run-result" class="card-section hidden">
+            <div class="section-header">
+                <span class="step-num">Step 4</span>
+                <h2>Pandas 수치 계산 및 차트 시각화</h2>
+                <p class="section-desc">100% Pandas 알고리즘으로 엄격하게 수치를 계산하고 시각화했습니다.</p>
+            </div>
+
+            <!-- User-Friendly Data Notice Banner -->
+            <div id="data-notice-banner" class="warnings-box hidden">
+                <div class="warnings-title" id="notice-banner-title">⚠️ 데이터 수집 상태 안내</div>
+                <p id="notice-banner-body" class="section-desc" style="color: #cbd5e1; margin-top: 0.5rem;"></p>
+                <div style="margin-top: 0.75rem;">
+                    <button class="btn btn-secondary btn-sm" onclick="document.getElementById('section-suggestions').scrollIntoView({behavior:'smooth'})">
+                        🔄 Step 3로 이동하여 다른 연도/분석 선택하기
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dual Year Control Bar in Step 4 for Correlation Scatter & Change Rate -->
+            <div id="step4-dual-year-bar" class="manual-control-card hidden" style="margin-bottom: 1rem; border-color: var(--secondary);">
+                <div class="manual-control-header">
+                    <span class="icon">🔄</span>
+                    <h3 id="dual-year-bar-title">비교 연도 자유 변경 (X축 vs Y축)</h3>
+                </div>
+                <div class="manual-control-body">
+                    <div class="control-group">
+                        <label for="step4-year1" id="step4-label-year1">X축 (시작) 연도:</label>
+                        <select id="step4-year1" class="form-select"></select>
+                    </div>
+                    <div class="control-group">
+                        <label for="step4-year2" id="step4-label-year2">Y축 (기준) 연도:</label>
+                        <select id="step4-year2" class="form-select"></select>
+                    </div>
+                    <button id="btn-step4-re-run" class="btn btn-secondary btn-sm">
+                        ▶ 선택한 두 연도로 다시 계산 및 차트 변경
+                    </button>
+                </div>
+            </div>
+
+            <!-- Execution Metadata Bar -->
+            <div class="execution-meta-bar">
+                <div class="meta-item">
+                    <span class="meta-label">실행 도구:</span>
+                    <span class="meta-val" id="meta-tool-name">-</span>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-label">기준 시점:</span>
+                    <span class="meta-val" id="meta-ref-period">-</span>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-label">사용된 행 수:</span>
+                    <span class="meta-val badge-success" id="meta-rows-used">0행</span>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-label">제외된 행 수:</span>
+                    <span class="meta-val badge-warning" id="meta-rows-excluded">0행</span>
+                </div>
+            </div>
+
+            <div id="meta-exclusion-reason" class="exclusion-reason-box"></div>
+
+            <!-- Chart Canvas Container -->
+            <div class="chart-container" id="chart-canvas-wrapper">
+                <canvas id="chartCanvas"></canvas>
+            </div>
+
+            <div class="caution-box">
+                <span class="icon">💡</span>
+                <span id="result-caution-text">도구 주의사항</span>
+            </div>
+
+            <!-- Request AI Explanation Section -->
+            <div class="explain-trigger-area">
+                <div class="explain-mode-toggle">
+                    <span class="toggle-label">Gemini 해석 모드 선택:</span>
+                    <label class="radio-label">
+                        <input type="radio" name="explain-mode" value="A">
+                        <span>비교 모드 A (Pandas 계산 수치 없이 일반적인 분석만 서술)</span>
+                    </label>
+                    <label class="radio-label">
+                        <input type="radio" name="explain-mode" value="B" checked>
+                        <span>정식 모드 B (Pandas 계산 수치 전달 + 8가지 규칙 준수)</span>
+                    </label>
+                </div>
+                <button id="btn-explain" class="btn btn-secondary">
+                    <span class="btn-text">📝 AI 종합 분석 보고서 생성하기</span>
+                    <span class="spinner hidden" id="spinner-explain"></span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Step 5: AI Explanation Report Section -->
+        <section id="section-explanation" class="card-section hidden">
+            <div class="section-header flex-header">
+                <div>
+                    <span class="step-num">Step 5</span>
+                    <h2>Gemini AI 분석 해석 보고서</h2>
+                    <p class="section-desc">계산된 숫자를 바탕으로 중학생도 이해할 수 있는 명확한 언어로 해석한 리포트입니다.</p>
+                </div>
+                <button id="btn-download-readme" class="btn btn-accent btn-sm">
+                    📥 README.md 파일로 다운로드
+                </button>
+            </div>
+
+            <div id="explanation-mode-badge" class="mode-badge">모드 B (정식 해석 모드)</div>
+
+            <div id="explanation-content" class="markdown-body"></div>
+        </section>
+
+    </main>
+
+    <footer class="app-footer">
+        <p>© 2026 AI Data Insight Builder · Google Antigravity Agentic Web App</p>
+    </footer>
+
+    <!-- Custom JS -->
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
